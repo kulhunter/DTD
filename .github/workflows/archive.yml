@@ -1,0 +1,38 @@
+name: Archive Tikk world
+on:
+  push:
+    paths: ['.github/workflows/archive.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Back up and restore-test public source
+        env:
+          REV: 88928b4f24cbc779f73a7c209279a1c662ade56b
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/source"
+          git clone --bare https://github.com/kulhunter/tikk.cl.git "$dir"
+          git -C "$dir" branch restored-world "$REV"
+          git -C "$dir" bundle create "$GITHUB_WORKSPACE/tikk.bundle" refs/heads/restored-world
+          git clone -b restored-world tikk.bundle "$RUNNER_TEMP/check"
+          test "$(git -C "$RUNNER_TEMP/check" rev-parse HEAD)" = "$REV"
+          git -C "$RUNNER_TEMP/check" fsck --full
+          test -s "$RUNNER_TEMP/check/world-server/state/world.json"
+          test -s "$RUNNER_TEMP/check/index.html"
+          git -C "$dir" archive --format=zip -o "$GITHUB_WORKSPACE/tikk.zip" "$REV"
+          unzip -tq tikk.zip
+          sha256sum tikk.zip tikk.bundle > SHA256SUMS
+          git -C "$dir" ls-tree -r "$REV" > inventory.txt
+          echo "# Respaldo de tikk.cl" > README.md
+          echo "Versión $REV. El ZIP contiene los archivos. El bundle incluye el historial de main y fue restaurado y verificado durante el respaldo." >> README.md
+          echo 'Para restaurar ejecuta `git clone -b restored-world tikk.bundle tikk-restaurado` desde esta carpeta.' >> README.md
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add README.md tikk.zip tikk.bundle SHA256SUMS inventory.txt
+          git commit -m "Archive and verify Tikk $REV"
+          git push origin HEAD:main
