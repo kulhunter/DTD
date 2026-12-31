@@ -1,0 +1,26 @@
+name: Archive pinned engine
+on:
+  push:
+    paths: ['.github/workflows/engine.yml']
+permissions:
+  contents: write
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -eu
+          git init "$RUNNER_TEMP/engine"
+          git -C "$RUNNER_TEMP/engine" fetch --depth=1 https://github.com/bridge-mind/leonida.git c09af18f0a19145930cfb7654498c3ae5e9cba91
+          git -C "$RUNNER_TEMP/engine" archive --format=zip --output="$RUNNER_TEMP/engine.zip" FETCH_HEAD
+          unzip -tq "$RUNNER_TEMP/engine.zip"
+          unzip -p "$RUNNER_TEMP/engine.zip" LICENSE > LICENSE-Leonida
+          split -b 48M "$RUNNER_TEMP/engine.zip" leonida.zip.part-
+          sha256sum leonida.zip.part-* >> SHA256SUMS
+          echo 'El motor externo MIT se incluye por separado. Ejecuta `cat leonida.zip.part-* > engine.zip` y descomprime ese ZIP en `aventura-demo/leonida-engine` de la copia restaurada. Para descargarlo desde Git puedes usar `git submodule update --init --recursive` en la copia del bundle.' >> README.md
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add README.md SHA256SUMS LICENSE-Leonida leonida.zip.part-*
+          git commit -m "Preserve MIT engine c09af18 with checksums"
+          git push origin HEAD:main
